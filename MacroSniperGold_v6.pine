@@ -1,0 +1,462 @@
+// ============================================================
+// MACROSNIPER GOLD v6 — XAU/USD Price Action Trading Strategy
+// ============================================================
+// Author      : Macro Sniper Systems
+// Version     : 6.0.0
+// Timeframe   : 15m / 1H execution | 4H macro filter | 1D sessions
+// Asset       : XAU/USD (Gold Spot / CFD)
+// Platform    : TradingView Pine Script v6
+// Description : Fuses DXY macro trend filtering with liquidity sweep
+//               detection and Market Structure Shift (MSS) confirmation.
+//               Risk-managed with dynamic SL + multi-target TP exits.
+// ============================================================
+// ⚠️  DISCLAIMER: For educational and research purposes only.
+//     Past backtested performance does not guarantee future results.
+//     Always test thoroughly before deploying live capital.
+// ============================================================
+//@version=6
+strategy(
+     title                = "MacroSniper Gold v6",
+     shorttitle           = "MSG_v6",
+     overlay              = true,
+     default_qty_type     = strategy.percent_of_equity,
+     default_qty_value    = 1.0,
+     commission_type      = strategy.commission.percent,
+     commission_value     = 0.01,
+     slippage             = 2,
+     initial_capital      = 10000,
+     currency             = currency.USD,
+     max_bars_back        = 500
+ )
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 1: USER INPUTS ░░░░░░░░░░░░░░░░░░░░░
+// ============================================================
+
+// -- Macro Filter --
+grp_macro     = "📊 Macro Filter (DXY)"
+dxy_ema_len   = input.int(50,    "DXY EMA Length",         group=grp_macro, minval=10, maxval=200)
+dxy_htf       = input.timeframe("240", "DXY HTF (4H=240)", group=grp_macro)
+
+// -- Session Liquidity --
+grp_liq       = "🎯 Session Liquidity"
+session_tf    = input.timeframe("D", "Session Timeframe",  group=grp_liq)
+sweep_thresh  = input.float(0.05,  "Sweep Threshold (%)",  group=grp_liq,
+                 minval=0.01, maxval=1.0, step=0.01,
+                 tooltip="Min % wick past session H/L to qualify as a valid sweep")
+
+// -- MSS Confirmation --
+grp_mss       = "📐 Market Structure Shift"
+swing_len     = input.int(8,  "Swing Lookback Bars",        group=grp_mss, minval=3, maxval=50)
+
+// -- Risk Management --
+grp_risk      = "⚖️ Risk Management"
+atr_len       = input.int(14,    "ATR Length",              group=grp_risk, minval=1)
+atr_mult_sl   = input.float(1.5, "ATR SL Buffer Multiplier",group=grp_risk, minval=0.1, maxval=5.0, step=0.1)
+rr_tp1        = input.float(1.5, "TP1 Risk:Reward Ratio",   group=grp_risk, minval=1.0, maxval=5.0, step=0.1)
+tp2_use_swing = input.bool(true,  "TP2 = Opposing Session Level", group=grp_risk)
+tp2_rr        = input.float(3.0,  "TP2 Fixed R:R (fallback)", group=grp_risk, minval=2.0, step=0.1)
+max_mss_wait  = input.int(20,    "MSS Invalidation (bars)", group=grp_risk, minval=5, maxval=50,
+                 tooltip="If no MSS within this many bars after sweep, setup is cancelled")
+
+// -- Display --
+grp_disp          = "🖥️ Display"
+show_dxy_bias     = input.bool(true, "Show DXY Bias Label",   group=grp_disp)
+show_session_lvls = input.bool(true, "Show Session Levels",   group=grp_disp)
+show_sweeps       = input.bool(true, "Show Sweep Signals",    group=grp_disp)
+show_mss          = input.bool(true, "Show MSS Markers",      group=grp_disp)
+show_sl_tp        = input.bool(true, "Show SL/TP Lines",      group=grp_disp)
+show_table        = input.bool(true, "Show Info Table",       group=grp_disp)
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 2: DXY MACRO FILTER ░░░░░░░░░░░░░░░
+// ============================================================
+// Both DXY close and EMA are fetched in a single request.security() call
+// using a tuple — this is more efficient and avoids double network calls.
+//
+// CRITICAL: ta.ema() is computed INSIDE the security context (on DXY 4H bars).
+// Computing it outside would apply EMA to a resampled series, giving wrong values.
+//
+// barmerge.lookahead_off → prevents lookahead bias (mandatory for live strategies)
+// barmerge.gaps_off      → carries last value forward (avoids na mid-session)
+
+[dxy_close_4h, dxy_ema50_4h] = request.security(
+     "TVC:DXY",
+     dxy_htf,
+     [close, ta.ema(close, dxy_ema_len)],
+     gaps      = barmerge.gaps_off,
+     lookahead = barmerge.lookahead_off
+ )
+
+// DXY Bias — drives trade direction gate
+// DXY below EMA = USD weakening = macro tailwind for Gold LONGS
+// DXY above EMA = USD strengthening = macro tailwind for Gold SHORTS
+bool dxy_bearish = dxy_close_4h < dxy_ema50_4h   // LONG trades enabled
+bool dxy_bullish = dxy_close_4h > dxy_ema50_4h   // SHORT trades enabled
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 3: SESSION LIQUIDITY LEVELS ░░░░░░░░
+// ============================================================
+// Previous day's high and low are the primary liquidity pools.
+// [1] applied inside the security context = prior COMPLETED daily bar.
+// This is bias-safe: we only know yesterday's H/L, not today's forming bar.
+
+[prev_day_high, prev_day_low] = request.security(
+     syminfo.tickerid,
+     session_tf,
+     [high[1], low[1]],
+     gaps      = barmerge.gaps_off,
+     lookahead = barmerge.lookahead_off
+ )
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 4: ATR & PIVOT SWING LEVELS ░░░░░░░░
+// ============================================================
+
+float atr_val = ta.atr(atr_len)
+
+// Rolling window swing high/low (for SL calculation reference)
+float swing_high_range = ta.highest(high, swing_len)
+float swing_low_range  = ta.lowest(low,  swing_len)
+
+// Confirmed pivot points for MSS level reference
+// ta.pivothigh returns the pivot value swing_len bars ago (or na)
+float pivot_high = ta.pivothigh(high, swing_len, swing_len)
+float pivot_low  = ta.pivotlow(low,  swing_len, swing_len)
+
+// Track the most recently confirmed pivot levels (persistent)
+var float last_pivot_high = na
+var float last_pivot_low  = na
+
+if not na(pivot_high)
+    last_pivot_high := pivot_high
+
+if not na(pivot_low)
+    last_pivot_low := pivot_low
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 5: LIQUIDITY SWEEP DETECTION ░░░░░░░░
+// ============================================================
+// Sweep definition:
+//   Bullish sweep (→ Long setup): Wick pierces BELOW prev_day_low
+//     AND bar closes ABOVE prev_day_low (aggressive rejection = manipulation)
+//   Bearish sweep (→ Short setup): Wick pierces ABOVE prev_day_high
+//     AND bar closes BELOW prev_day_high
+//
+// sweep_thresh minimum wick filter prevents noise on tiny wicks.
+
+float min_wick = prev_day_high * (sweep_thresh / 100.0)  // price-relative threshold
+
+// Bullish sweep: wick hunts stops below PDL, price rejects back up
+bool bullish_sweep = (low  < prev_day_low  - min_wick) and (close > prev_day_low)  and dxy_bearish
+
+// Bearish sweep: wick hunts stops above PDH, price rejects back down
+bool bearish_sweep = (high > prev_day_high + min_wick) and (close < prev_day_high) and dxy_bullish
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 6: SWEEP STATE MACHINE ░░░░░░░░░░░░░
+// ============================================================
+// After a sweep, we enter "waiting for MSS" state.
+// If the opposing sweep fires, the setup is invalidated.
+// If no MSS within max_mss_wait bars, setup expires.
+
+var bool  waiting_long_mss    = false
+var bool  waiting_short_mss   = false
+
+// Anchors for SL calculation (set at sweep candle)
+var float long_sweep_candle_low   = na
+var float short_sweep_candle_high = na
+
+// MSS confirmation levels (price must close past these for entry signal)
+var float long_mss_level  = na
+var float short_mss_level = na
+
+// Age counter: bars elapsed since sweep fired
+var int long_sweep_age  = 0
+var int short_sweep_age = 0
+
+// --- Activate long watch on bullish sweep ---
+if bullish_sweep
+    waiting_long_mss       := true
+    waiting_short_mss      := false           // opposite direction invalidated
+    long_sweep_candle_low  := low             // SL anchor = sweep candle low
+    long_mss_level         := last_pivot_high // MSS = close above last confirmed swing high
+    long_sweep_age         := 0
+
+// --- Activate short watch on bearish sweep ---
+if bearish_sweep
+    waiting_short_mss      := true
+    waiting_long_mss       := false
+    short_sweep_candle_high := high
+    short_mss_level         := last_pivot_low
+    short_sweep_age         := 0
+
+// --- Age counters ---
+if waiting_long_mss and not bullish_sweep
+    long_sweep_age += 1
+
+if waiting_short_mss and not bearish_sweep
+    short_sweep_age += 1
+
+// --- Expire stale setups ---
+if waiting_long_mss and long_sweep_age > max_mss_wait
+    waiting_long_mss := false
+
+if waiting_short_mss and short_sweep_age > max_mss_wait
+    waiting_short_mss := false
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 7: MSS CONFIRMATION (ENTRY TRIGGER) ░
+// ============================================================
+// Market Structure Shift: price closes decisively past the swing pivot
+// that was formed in the vicinity of the sweep — confirms directional bias.
+//
+// Explicit 'bool' type annotation is REQUIRED in Pine Script v6.
+// Without it, the literal 'false' default creates a 'const bool' variable.
+// When a series expression is later assigned, the compiler throws:
+//   "Cannot implicitly cast series<bool> to const<bool>"
+
+bool long_mss  = waiting_long_mss
+              and not na(long_mss_level)
+              and (close > long_mss_level)
+              and (strategy.position_size == 0)
+
+bool short_mss = waiting_short_mss
+              and not na(short_mss_level)
+              and (close < short_mss_level)
+              and (strategy.position_size == 0)
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 8: ENTRY EXECUTION ░░░░░░░░░░░░░░░░░
+// ============================================================
+// SL and TP are calculated at entry and stored in var variables
+// (captured once at entry, do NOT drift on subsequent bars).
+
+// --- Long entry variables (var = persistent, captured once) ---
+var float long_entry  = na
+var float long_sl     = na
+var float long_tp1    = na
+var float long_tp2    = na
+var float long_risk   = na
+
+// --- Short entry variables ---
+var float short_entry = na
+var float short_sl    = na
+var float short_tp1   = na
+var float short_tp2   = na
+var float short_risk  = na
+
+// --- LONG ENTRY ---
+if long_mss
+    long_entry        := close
+    long_sl           := long_sweep_candle_low - atr_val * atr_mult_sl
+    long_risk         := long_entry - long_sl
+    long_tp1          := long_entry + long_risk * rr_tp1
+    long_tp2          := tp2_use_swing ? prev_day_high : long_entry + long_risk * tp2_rr
+    waiting_long_mss  := false  // consume the signal — state machine reset
+
+    strategy.entry("Long", strategy.long, comment="🔼 Long MSS")
+
+// --- SHORT ENTRY ---
+if short_mss
+    short_entry       := close
+    short_sl          := short_sweep_candle_high + atr_val * atr_mult_sl
+    short_risk        := short_sl - short_entry
+    short_tp1         := short_entry - short_risk * rr_tp1
+    short_tp2         := tp2_use_swing ? prev_day_low : short_entry - short_risk * tp2_rr
+    waiting_short_mss := false
+
+    strategy.entry("Short", strategy.short, comment="🔽 Short MSS")
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 9: EXIT MANAGEMENT ░░░░░░░░░░░░░░░░░
+// ============================================================
+// TP1 (50% qty) exits at 1.5R → triggers breakeven flag for TP2 stop.
+// TP2 (remaining 100% of position) exits at opposing session level.
+//
+// CRITICAL FIX (Pine Script v6): strategy.exit() 2nd argument MUST use
+// the named parameter 'from_entry=' — positional + named arg mixing is
+// a compile error in v6:
+//   ❌ strategy.exit('id', 'Long', stop=x)   ← COMPILE ERROR
+//   ✅ strategy.exit('id', from_entry='Long', stop=x)
+
+// Breakeven tracking flags
+var bool long_at_be  = false
+var bool short_at_be = false
+
+// Reset BE flags when a new position is opened
+if long_mss
+    long_at_be  := false
+
+if short_mss
+    short_at_be := false
+
+// Detect TP1 hit (price reaches TP1 level → flag breakeven)
+if strategy.position_size > 0 and not na(long_tp1) and high >= long_tp1
+    long_at_be := true
+
+if strategy.position_size < 0 and not na(short_tp1) and low <= short_tp1
+    short_at_be := true
+
+// --- LONG EXITS ---
+if strategy.position_size > 0 and not na(long_sl)
+    // TP1: 50% at 1.5R, original SL
+    strategy.exit(
+         "Long TP1",
+         from_entry = "Long",
+         qty_percent = 50,
+         limit       = long_tp1,
+         stop        = long_sl,
+         comment     = "TP1 50% @ 1.5R"
+     )
+    // TP2: remaining 50% at opposing session high; BE stop if TP1 was hit
+    strategy.exit(
+         "Long TP2",
+         from_entry = "Long",
+         qty_percent = 100,
+         limit       = long_tp2,
+         stop        = long_at_be ? long_entry : long_sl,
+         comment     = long_at_be ? "TP2 (BE stop)" : "TP2 (original SL)"
+     )
+
+// --- SHORT EXITS ---
+if strategy.position_size < 0 and not na(short_sl)
+    strategy.exit(
+         "Short TP1",
+         from_entry = "Short",
+         qty_percent = 50,
+         limit       = short_tp1,
+         stop        = short_sl,
+         comment     = "TP1 50% @ 1.5R"
+     )
+    strategy.exit(
+         "Short TP2",
+         from_entry = "Short",
+         qty_percent = 100,
+         limit       = short_tp2,
+         stop        = short_at_be ? short_entry : short_sl,
+         comment     = short_at_be ? "TP2 (BE stop)" : "TP2 (original SL)"
+     )
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 10: VISUALIZATION ░░░░░░░░░░░░░░░░░░
+// ============================================================
+
+// --- DXY Macro Bias Background ---
+bgcolor(dxy_bearish ? color.new(color.green, 93) : color.new(color.red, 93),
+         title = "DXY Macro Bias Background")
+
+// --- Previous Session H/L ---
+// Uses plot() with style_stepline so levels update correctly each day
+plot(show_session_lvls ? prev_day_high : na, "Prev Day High",
+     color=color.new(color.orange, 20), linewidth=1, style=plot.style_stepline)
+plot(show_session_lvls ? prev_day_low  : na, "Prev Day Low",
+     color=color.new(color.blue,   20), linewidth=1, style=plot.style_stepline)
+
+// --- DXY EMA Reference (plotted as invisible but available in Data Window) ---
+plot(dxy_ema50_4h,  "DXY EMA50 4H", color=color.new(color.orange, 100), display=display.data_window)
+plot(dxy_close_4h,  "DXY Close 4H", color=color.new(color.gray,   100), display=display.data_window)
+
+// --- Sweep Signals ---
+plotshape(show_sweeps and bullish_sweep, "Bullish Sweep",
+           shape.triangleup,   location.belowbar,
+           color.new(color.lime,  0), size=size.small, text="SWEEP↑")
+plotshape(show_sweeps and bearish_sweep, "Bearish Sweep",
+           shape.triangledown, location.abovebar,
+           color.new(color.red,   0), size=size.small, text="SWEEP↓")
+
+// --- MSS Entry Signals ---
+plotshape(show_mss and long_mss,  "Long MSS Signal",
+           shape.labelup,   location.belowbar,
+           color.new(color.green, 0), size=size.normal, text="MSS\nLONG")
+plotshape(show_mss and short_mss, "Short MSS Signal",
+           shape.labeldown, location.abovebar,
+           color.new(color.red,   0), size=size.normal, text="MSS\nSHORT")
+
+// --- Active Trade SL / TP Lines ---
+float long_sl_plt   = (strategy.position_size > 0 and show_sl_tp) ? long_sl   : na
+float long_tp1_plt  = (strategy.position_size > 0 and show_sl_tp) ? long_tp1  : na
+float long_tp2_plt  = (strategy.position_size > 0 and show_sl_tp) ? long_tp2  : na
+float short_sl_plt  = (strategy.position_size < 0 and show_sl_tp) ? short_sl  : na
+float short_tp1_plt = (strategy.position_size < 0 and show_sl_tp) ? short_tp1 : na
+float short_tp2_plt = (strategy.position_size < 0 and show_sl_tp) ? short_tp2 : na
+
+plot(long_sl_plt,   "Long SL",   color=color.new(color.red,    0), style=plot.style_linebr, linewidth=2)
+plot(long_tp1_plt,  "Long TP1",  color=color.new(color.yellow, 0), style=plot.style_linebr, linewidth=1)
+plot(long_tp2_plt,  "Long TP2",  color=color.new(color.green,  0), style=plot.style_linebr, linewidth=2)
+plot(short_sl_plt,  "Short SL",  color=color.new(color.red,    0), style=plot.style_linebr, linewidth=2)
+plot(short_tp1_plt, "Short TP1", color=color.new(color.yellow, 0), style=plot.style_linebr, linewidth=1)
+plot(short_tp2_plt, "Short TP2", color=color.new(color.lime,   0), style=plot.style_linebr, linewidth=2)
+
+// --- DXY Bias Label ---
+if show_dxy_bias and barstate.islast
+    string bias_txt   = dxy_bearish
+         ? "DXY ▼  BEARISH  \n✅ LONGS ENABLED"
+         : "DXY ▲  BULLISH  \n✅ SHORTS ENABLED"
+    color  bias_color = dxy_bearish
+         ? color.new(color.green, 15)
+         : color.new(color.red,   15)
+    label.new(bar_index + 3, high * 1.0008, bias_txt,
+         color     = bias_color,
+         textcolor = color.white,
+         style     = label.style_label_left,
+         size      = size.normal)
+
+// ============================================================
+// ░░░░░░░░░░░░░ SECTION 11: INFO TABLE ░░░░░░░░░░░░░░░░░░░░░
+// ============================================================
+
+if show_table and barstate.islast
+    var table t = table.new(
+         position.top_right, 2, 10,
+         bgcolor      = color.new(color.black, 15),
+         border_color = color.new(color.gray,  50),
+         border_width = 1,
+         frame_color  = color.new(color.navy,  10),
+         frame_width  = 2
+     )
+
+    // Header
+    table.cell(t, 0, 0, "📊  MacroSniper Gold v6",
+         text_color = color.white, text_size = size.small,
+         bgcolor    = color.new(color.navy, 10), colspan = 2)
+
+    // Rows
+    table.cell(t, 0, 1, "Instrument",    text_color=color.gray, text_size=size.tiny)
+    table.cell(t, 1, 1, syminfo.ticker,  text_color=color.yellow, text_size=size.tiny)
+
+    table.cell(t, 0, 2, "DXY 4H EMA(50)",  text_color=color.gray, text_size=size.tiny)
+    table.cell(t, 1, 2, str.tostring(dxy_ema50_4h, "#.###"),
+         text_color=color.white, text_size=size.tiny)
+
+    table.cell(t, 0, 3, "DXY Bias",     text_color=color.gray, text_size=size.tiny)
+    table.cell(t, 1, 3, dxy_bearish ? "BEARISH (LONG OK)" : "BULLISH (SHORT OK)",
+         text_color=dxy_bearish ? color.lime : color.red, text_size=size.tiny)
+
+    table.cell(t, 0, 4, "Prev Day High",    text_color=color.gray,   text_size=size.tiny)
+    table.cell(t, 1, 4, str.tostring(prev_day_high, "#.##"),
+         text_color=color.orange, text_size=size.tiny)
+
+    table.cell(t, 0, 5, "Prev Day Low",     text_color=color.gray,   text_size=size.tiny)
+    table.cell(t, 1, 5, str.tostring(prev_day_low, "#.##"),
+         text_color=color.blue, text_size=size.tiny)
+
+    table.cell(t, 0, 6, "ATR(14)",          text_color=color.gray, text_size=size.tiny)
+    table.cell(t, 1, 6, str.tostring(atr_val, "#.##"),
+         text_color=color.white, text_size=size.tiny)
+
+    table.cell(t, 0, 7, "Awaiting Long MSS",text_color=color.gray, text_size=size.tiny)
+    table.cell(t, 1, 7, waiting_long_mss ? "YES (" + str.tostring(long_sweep_age) + "b)" : "—",
+         text_color=waiting_long_mss ? color.lime : color.gray, text_size=size.tiny)
+
+    table.cell(t, 0, 8, "Awaiting Short MSS",text_color=color.gray, text_size=size.tiny)
+    table.cell(t, 1, 8, waiting_short_mss ? "YES (" + str.tostring(short_sweep_age) + "b)" : "—",
+         text_color=waiting_short_mss ? color.red : color.gray, text_size=size.tiny)
+
+    table.cell(t, 0, 9, "Breakeven Active",  text_color=color.gray, text_size=size.tiny)
+    table.cell(t, 1, 9, (long_at_be or short_at_be) ? "🟢 YES" : "—",
+         text_color=(long_at_be or short_at_be) ? color.lime : color.gray, text_size=size.tiny)
+
+// ============================================================
+// END — MacroSniper Gold v6  |  Pine Script v6
+// ============================================================

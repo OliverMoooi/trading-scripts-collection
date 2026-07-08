@@ -1,0 +1,33 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.env
+
+# Logs
+*.log
+
+# Databases
+*.db
+*.sqlite3
+
+# Large CSVs / data
+london_open_equity.csv
+apex_backtest_equity.csv
+*.csv
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,1464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kenya Government Finance Statistics | Hazina ya Taifa</title>
+  <meta name="description" content="Comprehensive Kenya government finance statistics dashboard. Track revenue, expenditure, public debt, GDP growth, and fiscal balance using World Bank, IMF, and KNBS data." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0b0f1a;
+      --bg-secondary: #111827;
+      --bg-card: #151d2e;
+      --bg-card-hover: #1a2438;
+      --border: #1f2d42;
+      --border-light: #253348;
+      --text-primary: #f0f4ff;
+      --text-secondary: #8ba0bc;
+      --text-muted: #4a6080;
+
+      --kenya-red: #bb1c1c;
+      --kenya-green: #1a7a45;
+      --kenya-black: #1a1a1a;
+      --kenya-white: #f8f8f8;
+      --gold: #d4a017;
+      --gold-light: #f0c040;
+
+      --accent-blue: #3b82f6;
+      --accent-teal: #14b8a6;
+      --accent-purple: #8b5cf6;
+      --accent-orange: #f97316;
+      --accent-pink: #ec4899;
+
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+
+      --radius-sm: 8px;
+      --radius-md: 14px;
+      --radius-lg: 20px;
+      --radius-xl: 28px;
+
+      --shadow-card: 0 4px 24px rgba(0,0,0,0.4);
+      --shadow-glow-green: 0 0 30px rgba(26,122,69,0.2);
+      --shadow-glow-red: 0 0 30px rgba(187,28,28,0.2);
+      --shadow-glow-gold: 0 0 30px rgba(212,160,23,0.25);
+
+      --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Animated Background ─── */
+    .bg-mesh {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background:
+        radial-gradient(ellipse 80% 60% at 10% 20%, rgba(26,122,69,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 80% at 90% 80%, rgba(187,28,28,0.06) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 50% at 50% 50%, rgba(212,160,23,0.04) 0%, transparent 60%);
+    }
+    .bg-grid {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(30,60,100,0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(30,60,100,0.07) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+
+    /* ─── Layout ─── */
+    .app { position: relative; z-index: 1; }
+
+    /* ─── Header / Navbar ─── */
+    .navbar {
+      position: sticky; top: 0; z-index: 100;
+      background: rgba(11,15,26,0.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      display: flex; align-items: center; justify-content: space-between;
+      height: 68px;
+    }
+    .navbar-brand {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .kenya-flag {
+      width: 42px; height: 28px; border-radius: 4px; overflow: hidden;
+      display: flex; flex-direction: column; box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    }
+    .flag-stripe { flex: 1; }
+    .flag-stripe.black { background: #000; }
+    .flag-stripe.red { background: #bb1c1c; }
+    .flag-stripe.green { background: #1a7a45; }
+    .flag-stripe.white-top, .flag-stripe.white-bottom { background: #f0f0f0; flex: 0.3; }
+    .brand-text { display: flex; flex-direction: column; }
+    .brand-title { font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 1.05rem; color: var(--text-primary); letter-spacing: 0.01em; }
+    .brand-subtitle { font-size: 0.68rem; color: var(--text-muted); letter-spacing: 0.08em; text-transform: uppercase; }
+
+    .navbar-center {
+      display: flex; gap: 4px;
+    }
+    .nav-tab {
+      padding: 6px 16px; border-radius: 8px; cursor: pointer;
+      font-size: 0.82rem; font-weight: 500; color: var(--text-secondary);
+      transition: var(--transition); border: 1px solid transparent;
+      background: none;
+    }
+    .nav-tab:hover { color: var(--text-primary); background: var(--bg-card); }
+    .nav-tab.active { color: var(--gold-light); background: rgba(212,160,23,0.1); border-color: rgba(212,160,23,0.3); }
+
+    .navbar-right { display: flex; align-items: center; gap: 12px; }
+    .data-status {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(26,122,69,0.12); border: 1px solid rgba(26,122,69,0.3);
+      border-radius: 20px; padding: 5px 14px;
+      font-size: 0.75rem; color: #4ade80;
+    }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: #4ade80;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.85); }
+    }
+
+    .btn-refresh {
+      padding: 7px 16px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--kenya-green), #155e36);
+      border: 1px solid rgba(26,122,69,0.5);
+      color: #fff; font-size: 0.8rem; font-weight: 600;
+      cursor: pointer; transition: var(--transition); display: flex; align-items: center; gap: 6px;
+    }
+    .btn-refresh:hover { transform: translateY(-1px); box-shadow: var(--shadow-glow-green); }
+    .btn-refresh:active { transform: translateY(0); }
+    .btn-refresh.loading svg { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── Hero ─── */
+    .hero {
+      padding: 2.5rem 2rem 1.5rem;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 2rem;
+      flex-wrap: wrap;
+    }
+    .hero-text h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 900;
+      line-height: 1.15;
+      background: linear-gradient(135deg, #f0f4ff 0%, var(--gold-light) 60%, #f0a020 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .hero-text p {
+      margin-top: 0.6rem; color: var(--text-secondary); font-size: 0.9rem; max-width: 540px; line-height: 1.6;
+    }
+    .hero-meta {
+      display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap;
+    }
+    .hero-badge {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 12px; border-radius: 20px; font-size: 0.72rem; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase;
+    }
+    .hero-badge.source { background: rgba(59,130,246,0.12); color: #60a5fa; border: 1px solid rgba(59,130,246,0.25); }
+    .hero-badge.year { background: rgba(212,160,23,0.12); color: var(--gold-light); border: 1px solid rgba(212,160,23,0.25); }
+    .hero-badge.currency { background: rgba(139,92,246,0.12); color: #a78bfa; border: 1px solid rgba(139,92,246,0.25); }
+
+    .hero-fy {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;
+    }
+    .fy-label { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; }
+    .fy-value { font-family: 'Outfit', sans-serif; font-size: 1.5rem; font-weight: 700; color: var(--gold-light); }
+    .fy-sub { font-size: 0.75rem; color: var(--text-secondary); }
+
+    /* ─── Main Content ─── */
+    .main { padding: 0 2rem 3rem; }
+
+    /* ─── Section Label ─── */
+    .section-label {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 1.2rem; margin-top: 2.2rem;
+    }
+    .section-label h2 { font-family: 'Outfit', sans-serif; font-size: 1rem; font-weight: 700; color: var(--text-secondary); letter-spacing: 0.06em; text-transform: uppercase; }
+    .section-line { flex: 1; height: 1px; background: var(--border); }
+    .section-icon { font-size: 1rem; }
+
+    /* ─── KPI Grid ─── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 1.2rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1.4rem;
+      position: relative; overflow: hidden;
+      transition: var(--transition);
+      cursor: default;
+    }
+    .kpi-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+    }
+    .kpi-card.green::before { background: linear-gradient(90deg, var(--kenya-green), #34d399); }
+    .kpi-card.red::before { background: linear-gradient(90deg, var(--kenya-red), #f87171); }
+    .kpi-card.gold::before { background: linear-gradient(90deg, var(--gold), var(--gold-light)); }
+    .kpi-card.blue::before { background: linear-gradient(90deg, var(--accent-blue), #93c5fd); }
+    .kpi-card.teal::before { background: linear-gradient(90deg, var(--accent-teal), #5eead4); }
+    .kpi-card.purple::before { background: linear-gradient(90deg, var(--accent-purple), #c4b5fd); }
+
+    .kpi-card:hover { background: var(--bg-card-hover); border-color: var(--border-light); transform: translateY(-2px); box-shadow: var(--shadow-card); }
+    .kpi-card.green:hover { box-shadow: var(--shadow-glow-green); }
+    .kpi-card.red:hover { box-shadow: var(--shadow-glow-red); }
+    .kpi-card.gold:hover { box-shadow: var(--shadow-glow-gold); }
+
+    .kpi-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
+    .kpi-label { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .kpi-icon { font-size: 1.4rem; }
+
+    .kpi-value {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.85rem; font-weight: 800;
+      margin-top: 0.8rem; line-height: 1;
+      color: var(--text-primary);
+    }
+    .kpi-value.loading-text {
+      font-size: 1rem; font-weight: 400; color: var(--text-muted);
+      animation: shimmer 1.5s infinite;
+    }
+    @keyframes shimmer {
+      0%, 100% { opacity: 0.5; }
+      50% { opacity: 1; }
+    }
+    .kpi-unit { font-size: 0.8rem; font-weight: 400; color: var(--text-secondary); margin-left: 4px; }
+    .kpi-sub { display: flex; align-items: center; gap: 6px; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-muted); }
+    .kpi-trend { display: flex; align-items: center; gap: 3px; font-weight: 600; font-size: 0.75rem; }
+    .kpi-trend.up { color: var(--success); }
+    .kpi-trend.down { color: var(--danger); }
+    .kpi-trend.neutral { color: var(--warning); }
+    .kpi-year { color: var(--text-muted); font-size: 0.72rem; }
+
+    /* ─── Charts Grid ─── */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.4rem;
+    }
+    .charts-grid.three { grid-template-columns: repeat(3, 1fr); }
+    .chart-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.6rem;
+      transition: var(--transition);
+    }
+    .chart-card:hover { border-color: var(--border-light); box-shadow: var(--shadow-card); }
+    .chart-card.full { grid-column: 1 / -1; }
+    .chart-card.span-2 { grid-column: span 2; }
+
+    .chart-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 1.2rem; }
+    .chart-title { font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 0.95rem; color: var(--text-primary); }
+    .chart-subtitle { font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
+    .chart-badge {
+      font-size: 0.65rem; font-weight: 600; padding: 3px 9px; border-radius: 12px;
+      background: rgba(59,130,246,0.12); color: #60a5fa; border: 1px solid rgba(59,130,246,0.2);
+      text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap;
+    }
+    .chart-badge.green { background: rgba(26,122,69,0.12); color: #4ade80; border-color: rgba(26,122,69,0.25); }
+    .chart-badge.gold { background: rgba(212,160,23,0.12); color: var(--gold-light); border-color: rgba(212,160,23,0.25); }
+    .chart-badge.red { background: rgba(187,28,28,0.12); color: #f87171; border-color: rgba(187,28,28,0.25); }
+
+    .chart-container { position: relative; height: 250px; }
+    .chart-container.tall { height: 320px; }
+
+    /* ─── Table ─── */
+    .data-table-wrap { overflow-x: auto; border-radius: var(--radius-md); }
+    .data-table {
+      width: 100%; border-collapse: collapse; font-size: 0.82rem;
+    }
+    .data-table th {
+      padding: 10px 14px; text-align: left;
+      background: rgba(31,45,66,0.7);
+      color: var(--text-muted); font-size: 0.68rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.08em;
+      border-bottom: 1px solid var(--border);
+    }
+    .data-table td {
+      padding: 11px 14px; border-bottom: 1px solid rgba(31,45,66,0.5);
+      color: var(--text-primary);
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+    .td-num { font-family: 'Outfit', sans-serif; font-weight: 600; }
+    .td-positive { color: #4ade80; }
+    .td-negative { color: #f87171; }
+    .td-neutral { color: var(--gold-light); }
+    .td-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .td-bar-bg { flex: 1; height: 6px; background: var(--border); border-radius: 3px; max-width: 120px; }
+    .td-bar-fill { height: 100%; border-radius: 3px; }
+
+    /* ─── Source Panel ─── */
+    .source-panel {
+      margin-top: 2rem;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 1.4rem;
+    }
+    .source-panel h3 { font-size: 0.8rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.8rem; }
+    .source-list { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+    .source-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px; border-radius: 8px;
+      background: rgba(31,45,66,0.5); border: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--text-secondary);
+      transition: var(--transition); text-decoration: none;
+    }
+    .source-item:hover { border-color: var(--accent-blue); color: #60a5fa; }
+    .source-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    /* ─── Loading Overlay ─── */
+    .loading-overlay {
+      position: fixed; inset: 0; z-index: 999;
+      background: var(--bg-primary);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem;
+      transition: opacity 0.5s ease;
+    }
+    .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+    .loader-ring {
+      width: 64px; height: 64px; border-radius: 50%;
+      border: 3px solid var(--border);
+      border-top-color: var(--kenya-green);
+      border-right-color: var(--kenya-red);
+      animation: spin 1s linear infinite;
+    }
+    .loader-text { font-family: 'Outfit', sans-serif; font-size: 0.9rem; color: var(--text-muted); }
+    .loader-sub { font-size: 0.75rem; color: var(--text-muted); opacity: 0.6; }
+
+    /* ─── Error Banner ─── */
+    .error-banner {
+      display: none; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+      border-radius: var(--radius-md); padding: 1rem 1.4rem; margin-bottom: 1rem;
+      color: #fca5a5; font-size: 0.82rem; align-items: center; gap: 10px;
+    }
+    .error-banner.show { display: flex; }
+
+    /* ─── Footer ─── */
+    .footer {
+      text-align: center; padding: 2rem;
+      color: var(--text-muted); font-size: 0.72rem;
+      border-top: 1px solid var(--border); margin-top: 2rem;
+    }
+    .footer span { color: var(--kenya-red); }
+
+    /* ─── Tabs (page sections) ─── */
+    .page-section { display: none; }
+    .page-section.active { display: block; }
+
+    /* ─── Responsive ─── */
+    @media (max-width: 900px) {
+      .charts-grid { grid-template-columns: 1fr; }
+      .chart-card.span-2 { grid-column: span 1; }
+      .navbar-center { display: none; }
+      .hero { flex-direction: column; }
+      .hero-fy { align-items: flex-start; }
+    }
+    @media (max-width: 600px) {
+      .navbar { padding: 0 1rem; }
+      .main, .hero { padding-left: 1rem; padding-right: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loader-ring"></div>
+  <div class="loader-text">Hazina ya Taifa</div>
+  <div class="loader-sub">Fetching Kenya Government Finance Statistics…</div>
+</div>
+
+<div class="bg-mesh"></div>
+<div class="bg-grid"></div>
+
+<div class="app">
+
+  <!-- ─── Navbar ─── -->
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <div class="kenya-flag">
+        <div class="flag-stripe black"></div>
+        <div class="flag-stripe white-top"></div>
+        <div class="flag-stripe red"></div>
+        <div class="flag-stripe white-bottom"></div>
+        <div class="flag-stripe green"></div>
+      </div>
+      <div class="brand-text">
+        <div class="brand-title">Kenya Finance Statistics</div>
+        <div class="brand-subtitle">Hazina ya Taifa · National Treasury</div>
+      </div>
+    </div>
+
+    <div class="navbar-center">
+      <button class="nav-tab active" data-tab="overview" id="tab-overview">Overview</button>
+      <button class="nav-tab" data-tab="revenue" id="tab-revenue">Revenue</button>
+      <button class="nav-tab" data-tab="expenditure" id="tab-expenditure">Expenditure</button>
+      <button class="nav-tab" data-tab="debt" id="tab-debt">Debt</button>
+      <button class="nav-tab" data-tab="comparison" id="tab-comparison">Regional</button>
+    </div>
+
+    <div class="navbar-right">
+      <div class="data-status">
+        <div class="status-dot"></div>
+        <span id="dataStatusText">World Bank Live</span>
+      </div>
+      <button class="btn-refresh" id="btnRefresh" onclick="loadAllData()">
+        <svg id="refreshIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c-1.657 0-3-4.03-3-9s1.343-9 3-9m0 18c1.657 0 3-4.03 3-9s-1.343-9-3-9"/></svg>
+        Refresh
+      </button>
+    </div>
+  </nav>
+
+  <!-- ─── Hero ─── -->
+  <div class="hero">
+    <div class="hero-text">
+      <h1>Kenya Government<br>Finance Statistics</h1>
+      <p>Real-time fiscal data for Kenya — revenue, expenditure, public debt, tax metrics, GDP growth and more. Powered by World Bank, IMF, and KNBS data.</p>
+      <div class="hero-meta">
+        <span class="hero-badge source">📊 World Bank API</span>
+        <span class="hero-badge source">🏦 IMF GFS</span>
+        <span class="hero-badge year">FY 2015–2023</span>
+        <span class="hero-badge currency">KES · USD · % GDP</span>
+      </div>
+    </div>
+    <div class="hero-fy">
+      <div class="fy-label">Latest Available Year</div>
+      <div class="fy-value" id="latestYear">—</div>
+      <div class="fy-sub">Fiscal Year Data</div>
+    </div>
+  </div>
+
+  <!-- ─── Main ─── -->
+  <div class="main">
+
+    <!-- Error Banner -->
+    <div class="error-banner" id="errorBanner">
+      ⚠️ <span id="errorMsg">Some data could not be loaded. Showing available data only.</span>
+    </div>
+
+    <!-- ══ OVERVIEW TAB ══ -->
+    <div class="page-section active" id="section-overview">
+
+      <!-- KPIs -->
+      <div class="section-label">
+        <span class="section-icon">📈</span>
+        <h2>Key Fiscal Indicators</h2>
+        <div class="section-line"></div>
+        <small style="color:var(--text-muted);font-size:0.7rem;white-space:nowrap">% of GDP unless stated</small>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card green">
+          <div class="kpi-header">
+            <div class="kpi-label">Total Revenue</div>
+            <div class="kpi-icon">💰</div>
+          </div>
+          <div class="kpi-value loading-text" id="kpi-revenue">Loading…</div>
+          <div class="kpi-sub">
+            <span class="kpi-trend" id="kpi-revenue-trend">—</span>
+            <span class="kpi-year" id="kpi-revenue-year"></span>
+          </div>
+        </div>
+
+        <div class="kpi-card red">
+          <div class="kpi-header">
+            <div class="kpi-label">Total Expenditure</div>
+            <div class="kpi-icon">🏗️</div>
+          </div>
+          <div class="kpi-value loading-text" id="kpi-expense">Loading…</div>
+          <div class="kpi-sub">
+            <span class="kpi-trend" id="kpi-expense-trend">—</span>
+            <span class="kpi-year" id="kpi-expense-year"></span>
+          </div>
+        </div>
+
+        <div class="kpi-card gold">
+          <div class="kpi-header">
+            <div class="kpi-label">Public Debt</div>
+            <div class="kpi-icon">📋</div>
+          </div>
+          <div class="kpi-value loading-text" id="kpi-debt">Loading…</div>
+          <div class="kpi-sub">
+            <span class="kpi-trend" id="kpi-debt-trend">—</span>
+            <span class="kpi-year" id="kpi-debt-year"></span>
+          </div>
+        </div>
+
+        <div class="kpi-card blue">
+          <div class="kpi-header">
+            <div class="kpi-label">Tax Revenue</div>
+            <div class="kpi-icon">🧾</div>
+          </div>
+          <div class="kpi-value loading-text" id="kpi-tax">Loading…</div>
+          <div class="kpi-sub">
+            <span class="kpi-trend" id="kpi-tax-trend">—</span>
+            <span class="kpi-year" id="kpi-tax-year"></span>
+          </div>
+        </div>
+
+        <div class="kpi-card purple">
+          <div class="kpi-header">
+            <div class="kpi-label">Cash Surplus/Deficit</div>
+            <div class="kpi-icon">⚖️</div>
+          </div>
+          <div class="kpi-value loading-text" id="kpi-balance">Loading…</div>
+          <div class="kpi-sub">
+            <span class="kpi-trend" id="kpi-balance-trend">—</span>
+            <span class="kpi-year" id="kpi-balance-year"></span>
+          </div>
+        </div>
+
+        <div class="kpi-card teal">
+          <div class="kpi-header">
+            <div class="kpi-label">GDP (Current USD)</div>
+            <div class="kpi-icon">🌍</div>
+          </div>
+          <div class="kpi-value loading-text" id="kpi-gdp">Loading…</div>
+          <div class="kpi-sub">
+            <span class="kpi-trend" id="kpi-gdp-trend">—</span>
+            <span class="kpi-year" id="kpi-gdp-year"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Row 1 -->
+      <div class="section-label">
+        <span class="section-icon">📊</span>
+        <h2>Fiscal Trends</h2>
+        <div class="section-line"></div>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Revenue vs Expenditure</div>
+              <div class="chart-subtitle">% of GDP · Annual</div>
+            </div>
+            <span class="chart-badge green">% GDP</span>
+          </div>
+          <div class="chart-container"><canvas id="chartRevExp"></canvas></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Fiscal Balance</div>
+              <div class="chart-subtitle">Cash surplus / deficit as % of GDP</div>
+            </div>
+            <span class="chart-badge red">Balance</span>
+          </div>
+          <div class="chart-container"><canvas id="chartBalance"></canvas></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Public Debt Trajectory</div>
+              <div class="chart-subtitle">Central government debt % of GDP</div>
+            </div>
+            <span class="chart-badge gold">Debt</span>
+          </div>
+          <div class="chart-container"><canvas id="chartDebt"></canvas></div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">GDP Growth & Size</div>
+              <div class="chart-subtitle">GDP (current USD billions)</div>
+            </div>
+            <span class="chart-badge">GDP</span>
+          </div>
+          <div class="chart-container"><canvas id="chartGDP"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Summary Table -->
+      <div class="section-label">
+        <span class="section-icon">📋</span>
+        <h2>Annual Data Table</h2>
+        <div class="section-line"></div>
+      </div>
+      <div class="chart-card">
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Year</th>
+                <th>Revenue (% GDP)</th>
+                <th>Expenditure (% GDP)</th>
+                <th>Fiscal Balance</th>
+                <th>Tax Revenue (% GDP)</th>
+                <th>Public Debt (% GDP)</th>
+                <th>GDP (USD B)</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody">
+              <tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem;">Fetching data…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+    <!-- end overview -->
+
+    <!-- ══ REVENUE TAB ══ -->
+    <div class="page-section" id="section-revenue">
+      <div class="section-label">
+        <span class="section-icon">💰</span>
+        <h2>Revenue Analysis</h2>
+        <div class="section-line"></div>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Revenue Components Over Time</div>
+              <div class="chart-subtitle">Total revenue, tax revenue, and non-tax revenue as % of GDP</div>
+            </div>
+            <span class="chart-badge green">Revenue</span>
+          </div>
+          <div class="chart-container tall"><canvas id="chartRevComponents"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Tax Revenue Efficiency</div>
+              <div class="chart-subtitle">Tax/GDP ratio trend</div>
+            </div>
+            <span class="chart-badge">KRA</span>
+          </div>
+          <div class="chart-container"><canvas id="chartTaxEff"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Revenue Sources Breakdown</div>
+              <div class="chart-subtitle">Latest year composition</div>
+            </div>
+            <span class="chart-badge green">Donut</span>
+          </div>
+          <div class="chart-container"><canvas id="chartRevDonut"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ EXPENDITURE TAB ══ -->
+    <div class="page-section" id="section-expenditure">
+      <div class="section-label">
+        <span class="section-icon">🏗️</span>
+        <h2>Expenditure Analysis</h2>
+        <div class="section-line"></div>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Government Expenditure Trend</div>
+              <div class="chart-subtitle">Total and by functional classification (% of GDP)</div>
+            </div>
+            <span class="chart-badge red">Expenditure</span>
+          </div>
+          <div class="chart-container tall"><canvas id="chartExpTrend"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Education Spending</div>
+              <div class="chart-subtitle">% of GDP vs % of Govt Expenditure</div>
+            </div>
+            <span class="chart-badge">Education</span>
+          </div>
+          <div class="chart-container"><canvas id="chartEducation"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Health Spending</div>
+              <div class="chart-subtitle">% of GDP and % of Govt Expenditure</div>
+            </div>
+            <span class="chart-badge red">Health</span>
+          </div>
+          <div class="chart-container"><canvas id="chartHealth"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ DEBT TAB ══ -->
+    <div class="page-section" id="section-debt">
+      <div class="section-label">
+        <span class="section-icon">📋</span>
+        <h2>Public Debt Analysis</h2>
+        <div class="section-line"></div>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Debt Composition & Trajectory</div>
+              <div class="chart-subtitle">Central government debt as % of GDP</div>
+            </div>
+            <span class="chart-badge gold">Debt</span>
+          </div>
+          <div class="chart-container tall"><canvas id="chartDebtFull"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">External Debt Service</div>
+              <div class="chart-subtitle">Debt service as % of exports</div>
+            </div>
+            <span class="chart-badge gold">Service</span>
+          </div>
+          <div class="chart-container"><canvas id="chartDebtService"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Net Official Development Aid</div>
+              <div class="chart-subtitle">ODA received (% of GNI)</div>
+            </div>
+            <span class="chart-badge">ODA</span>
+          </div>
+          <div class="chart-container"><canvas id="chartODA"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ REGIONAL COMPARISON TAB ══ -->
+    <div class="page-section" id="section-comparison">
+      <div class="section-label">
+        <span class="section-icon">🌍</span>
+        <h2>East Africa Regional Comparison</h2>
+        <div class="section-line"></div>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card span-2">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Revenue (% GDP) — East Africa</div>
+              <div class="chart-subtitle">Kenya vs Tanzania vs Uganda vs Ethiopia vs Rwanda</div>
+            </div>
+            <span class="chart-badge green">Regional</span>
+          </div>
+          <div class="chart-container tall"><canvas id="chartRegionRev"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Public Debt Comparison</div>
+              <div class="chart-subtitle">Debt as % of GDP (latest year)</div>
+            </div>
+            <span class="chart-badge gold">Debt</span>
+          </div>
+          <div class="chart-container"><canvas id="chartRegionDebt"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">GDP Size Comparison</div>
+              <div class="chart-subtitle">GDP (current USD billions, latest)</div>
+            </div>
+            <span class="chart-badge">GDP</span>
+          </div>
+          <div class="chart-container"><canvas id="chartRegionGDP"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Source Info -->
+    <div class="source-panel">
+      <h3>Data Sources</h3>
+      <div class="source-list">
+        <a class="source-item" href="https://data.worldbank.org/country/kenya" target="_blank">
+          <div class="source-dot" style="background:#60a5fa"></div>
+          World Bank Open Data — Primary Source
+        </a>
+        <a class="source-item" href="https://data.imf.org" target="_blank">
+          <div class="source-dot" style="background:#a78bfa"></div>
+          IMF Government Finance Statistics
+        </a>
+        <a class="source-item" href="https://www.knbs.or.ke" target="_blank">
+          <div class="source-dot" style="background:#4ade80"></div>
+          Kenya National Bureau of Statistics
+        </a>
+        <a class="source-item" href="https://bajetiyetu.treasury.go.ke" target="_blank">
+          <div class="source-dot" style="background:var(--gold-light)"></div>
+          Kenya National Treasury — Bajeti Yetu
+        </a>
+        <a class="source-item" href="https://openbudget.or.ke" target="_blank">
+          <div class="source-dot" style="background:#f87171"></div>
+          Open Budget Kenya
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Built with 🇰🇪 Kenya Government Finance Statistics | Data: World Bank, IMF, KNBS | <span>Not for official use</span>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  KENYA GOVERNMENT FINANCE STATISTICS DASHBOARD
+// ═══════════════════════════════════════════════
+
+const WB_BASE = 'https://api.worldbank.org/v2/country';
+const INDICATORS = {
+  // NOTE: GC.REV.TOTL.GD.ZS not published for Kenya in WDI — computed below
+  expense:     'GC.XPN.TOTL.GD.ZS',   // Expenditure % GDP ✓
+  debt:        'GC.DOD.TOTL.GD.ZS',   // Public Debt % GDP (need 30yr history)
+  tax:         'GC.TAX.TOTL.GD.ZS',   // Tax Revenue % GDP ✓
+  balance:     'GC.BAL.CASH.GD.ZS',   // Cash balance % GDP ✓
+  gdp:         'NY.GDP.MKTP.CD',       // GDP current USD ✓
+  gdpGrowth:   'NY.GDP.MKTP.KD.ZG',   // GDP growth % ✓
+  education:   'SE.XPD.TOTL.GD.ZS',   // Education % GDP (may timeout)
+  health:      'SH.XPD.GHED.GD.ZS',   // Health % GDP ✓
+  debtService: 'DT.TDS.DECT.EX.ZS',   // Debt service % exports ✓
+  oda:         'DT.ODA.ODAT.GN.ZS',   // ODA % GNI ✓
+  inflation:   'FP.CPI.TOTL.ZG',      // Inflation CPI %
+};
+
+const COUNTRIES = {
+  KE: 'Kenya',
+  TZ: 'Tanzania',
+  UG: 'Uganda',
+  ET: 'Ethiopia',
+  RW: 'Rwanda',
+};
+
+let dataCache = {};
+let charts = {};
+let yearsCache = [];
+
+// Chart.js defaults
+Chart.defaults.color = '#8ba0bc';
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.font.size = 11;
+Chart.defaults.plugins.legend.labels.boxWidth = 12;
+Chart.defaults.plugins.legend.labels.padding = 16;
+
+// ─── Colors ─────────────────────────────────────
+const C = {
+  green:  { solid: '#1a7a45', light: 'rgba(26,122,69,0.15)',  border: 'rgba(26,122,69,0.6)' },
+  red:    { solid: '#bb1c1c', light: 'rgba(187,28,28,0.15)', border: 'rgba(187,28,28,0.6)' },
+  gold:   { solid: '#d4a017', light: 'rgba(212,160,23,0.15)', border: 'rgba(212,160,23,0.6)' },
+  blue:   { solid: '#3b82f6', light: 'rgba(59,130,246,0.15)', border: 'rgba(59,130,246,0.6)' },
+  purple: { solid: '#8b5cf6', light: 'rgba(139,92,246,0.15)', border: 'rgba(139,92,246,0.6)' },
+  teal:   { solid: '#14b8a6', light: 'rgba(20,184,166,0.15)', border: 'rgba(20,184,166,0.6)' },
+  orange: { solid: '#f97316', light: 'rgba(249,115,22,0.15)', border: 'rgba(249,115,22,0.6)' },
+  pink:   { solid: '#ec4899', light: 'rgba(236,72,153,0.15)', border: 'rgba(236,72,153,0.6)' },
+};
+
+const REGION_COLORS = [C.green, C.blue, C.gold, C.purple, C.teal];
+
+// ─── Fetch World Bank data ────────────────────
+async function fetchWB(country, indicator, years = 20) {
+  // NOTE: mrv param is NOT supported on this endpoint — use per_page only
+  // Fetch extra rows (up to 60) to get enough non-null values after filtering
+  const perPage = Math.min(60, Math.max(years * 3, 40));
+  const url = `${WB_BASE}/${country}/indicator/${indicator}?format=json&per_page=${perPage}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${indicator}`);
+  const parsed = await res.json();
+  // API returns [{meta}, [data]] on success, or [{message:[...]}] on error
+  if (!Array.isArray(parsed) || parsed.length < 2 || !Array.isArray(parsed[1])) return [];
+  const data = parsed[1];
+  return data
+    .filter(d => d.value !== null && d.value !== undefined)
+    .sort((a, b) => parseInt(a.date) - parseInt(b.date))
+    .slice(-years); // keep only the most recent `years` non-null points
+}
+
+// ─── Fetch with retry (for flaky indicators) ─
+async function fetchWBWithRetry(country, indicator, years, retries = 2) {
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const result = await fetchWB(country, indicator, years);
+      if (result.length > 0) return result;
+      if (i < retries) await new Promise(r => setTimeout(r, 800 * (i + 1)));
+    } catch (e) {
+      if (i === retries) throw e;
+      await new Promise(r => setTimeout(r, 800 * (i + 1)));
+    }
+  }
+  return [];
+}
+
+// ─── Compute Revenue from Expense + Balance ──
+// Revenue = Expenditure + Fiscal Balance (exact accounting identity)
+// Used because GC.REV.TOTL.GD.ZS is not published for Kenya in WDI
+function computeRevenue(expData, balData) {
+  const balMap = Object.fromEntries(balData.map(d => [d.date, d.value]));
+  return expData
+    .filter(d => balMap[d.date] !== undefined)
+    .map(d => ({ ...d, value: d.value + balMap[d.date], _computed: true }));
+}
+
+// ─── Utility ─────────────────────────────────
+function fmtPct(v, decimals = 1) {
+  if (v === null || v === undefined) return '—';
+  return `${v.toFixed(decimals)}%`;
+}
+function fmtBn(v) {
+  if (v === null || v === undefined) return '—';
+  const bn = v / 1e9;
+  return `$${bn.toFixed(1)}B`;
+}
+function fmtTrend(curr, prev) {
+  if (curr === null || prev === null) return { text: '—', dir: 'neutral' };
+  const diff = curr - prev;
+  const sign = diff >= 0 ? '+' : '';
+  return { text: `${sign}${diff.toFixed(1)}pp vs prev yr`, dir: diff >= 0 ? 'up' : 'down' };
+}
+function getLatest(arr) {
+  if (!arr || arr.length === 0) return { value: null, date: null, prev: null };
+  const last = arr[arr.length - 1];
+  const prev = arr.length > 1 ? arr[arr.length - 2].value : null;
+  return { value: last.value, date: last.date, prev };
+}
+function makeGradient(ctx, color1, color2) {
+  const g = ctx.createLinearGradient(0, 0, 0, 300);
+  g.addColorStop(0, color1);
+  g.addColorStop(1, color2);
+  return g;
+}
+
+// ─── Chart base options ───────────────────────
+function lineOpts(extra = {}) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { position: 'top' },
+      tooltip: {
+        backgroundColor: '#1a2438', borderColor: '#253348', borderWidth: 1,
+        titleColor: '#f0f4ff', bodyColor: '#8ba0bc', padding: 12, cornerRadius: 8,
+      }
+    },
+    scales: {
+      x: { grid: { color: 'rgba(31,45,66,0.6)' }, ticks: { maxRotation: 0 } },
+      y: { grid: { color: 'rgba(31,45,66,0.6)' }, ...extra.y }
+    },
+    elements: { point: { radius: 3, hoverRadius: 6 }, line: { tension: 0.3 } },
+    ...extra,
+  };
+}
+function barOpts(extra = {}) {
+  return {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'top' },
+      tooltip: {
+        backgroundColor: '#1a2438', borderColor: '#253348', borderWidth: 1,
+        titleColor: '#f0f4ff', bodyColor: '#8ba0bc', padding: 12, cornerRadius: 8,
+      }
+    },
+    scales: {
+      x: { grid: { color: 'rgba(31,45,66,0.6)' } },
+      y: { grid: { color: 'rgba(31,45,66,0.6)' }, ...extra.y }
+    },
+    ...extra,
+  };
+}
+
+// ─── Update KPI ───────────────────────────────
+function updateKPI(id, data, fmt = fmtPct, suffix = ' % of GDP') {
+  const el = document.getElementById(`kpi-${id}`);
+  const trendEl = document.getElementById(`kpi-${id}-trend`);
+  const yearEl = document.getElementById(`kpi-${id}-year`);
+  if (!el) return;
+
+  const { value, date, prev } = getLatest(data);
+  if (value === null) {
+    el.textContent = 'N/A'; el.classList.remove('loading-text');
+    return;
+  }
+  el.textContent = fmt(value);
+  el.classList.remove('loading-text');
+  if (date) { document.getElementById('latestYear').textContent = date; yearEl.textContent = date; }
+
+  const trend = fmtTrend(value, prev);
+  if (trendEl) {
+    trendEl.textContent = trend.text;
+    trendEl.className = `kpi-trend ${trend.dir}`;
+  }
+}
+
+// ─── Destroy chart if exists ──────────────────
+function destroyChart(id) {
+  if (charts[id]) { charts[id].destroy(); delete charts[id]; }
+}
+
+// ─── Draw: Revenue vs Expenditure ────────────
+function drawRevExp(revData, expData) {
+  destroyChart('revExp');
+  const years = revData.map(d => d.date);
+  const expMap = Object.fromEntries(expData.map(d => [d.date, d.value]));
+  const ctx = document.getElementById('chartRevExp').getContext('2d');
+  charts.revExp = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: years,
+      datasets: [
+        { label: 'Revenue', data: revData.map(d => d.value?.toFixed(2)), borderColor: C.green.solid, backgroundColor: C.green.light, fill: true, borderWidth: 2.5 },
+        { label: 'Expenditure', data: years.map(y => expMap[y]?.toFixed(2) ?? null), borderColor: C.red.solid, backgroundColor: C.red.light, fill: true, borderWidth: 2.5 },
+      ]
+    },
+    options: lineOpts({ y: { ticks: { callback: v => `${v}%` } } }),
+  });
+}
+
+// ─── Draw: Fiscal Balance ────────────────────
+function drawBalance(balData) {
+  destroyChart('balance');
+  const ctx = document.getElementById('chartBalance').getContext('2d');
+  const colors = balData.map(d => d.value >= 0 ? C.green.solid : C.red.solid);
+  charts.balance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: balData.map(d => d.date),
+      datasets: [{ label: 'Fiscal Balance', data: balData.map(d => d.value?.toFixed(2)), backgroundColor: colors, borderRadius: 5, borderSkipped: false }]
+    },
+    options: barOpts({
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1a2438', borderColor: '#253348', borderWidth: 1, titleColor: '#f0f4ff', bodyColor: '#8ba0bc', padding: 12, cornerRadius: 8 } },
+      y: { ticks: { callback: v => `${v}%` } },
+      scales: { x: { grid: { color: 'rgba(31,45,66,0.6)' } }, y: { grid: { color: 'rgba(31,45,66,0.6)' } } }
+    }),
+  });
+}
+
+// ─── Draw: Debt ───────────────────────────────
+function drawDebt(debtData, canvasId = 'chartDebt') {
+  destroyChart(canvasId);
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 280);
+  grad.addColorStop(0, 'rgba(212,160,23,0.3)');
+  grad.addColorStop(1, 'rgba(212,160,23,0.02)');
+  charts[canvasId] = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: debtData.map(d => d.date),
+      datasets: [{ label: 'Public Debt', data: debtData.map(d => d.value?.toFixed(1)), borderColor: C.gold.solid, backgroundColor: grad, fill: true, borderWidth: 2.5 }]
+    },
+    options: lineOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `${v}%` } } }),
+  });
+}
+
+// ─── Draw: GDP ────────────────────────────────
+function drawGDP(gdpData) {
+  destroyChart('gdp');
+  const ctx = document.getElementById('chartGDP').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 280);
+  grad.addColorStop(0, 'rgba(20,184,166,0.3)');
+  grad.addColorStop(1, 'rgba(20,184,166,0.02)');
+  charts.gdp = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: gdpData.map(d => d.date),
+      datasets: [{ label: 'GDP (USD B)', data: gdpData.map(d => (d.value/1e9)?.toFixed(1)), borderColor: C.teal.solid, backgroundColor: grad, fill: true, borderWidth: 2.5 }]
+    },
+    options: lineOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `$${v}B` } } }),
+  });
+}
+
+// ─── Draw: Summary Table ─────────────────────
+function drawTable(data) {
+  const { revenue, expense, balance, tax, debt, gdp } = data;
+  const years = [...new Set([...revenue, ...expense, ...balance, ...tax, ...debt, ...gdp].map(d => d.date))].sort((a,b) => b-a);
+  const toMap = arr => Object.fromEntries(arr.map(d => [d.date, d.value]));
+  const rM = toMap(revenue), eM = toMap(expense), bM = toMap(balance), tM = toMap(tax), dM = toMap(debt), gM = toMap(gdp);
+
+  const tbody = document.getElementById('summaryTableBody');
+  tbody.innerHTML = years.slice(0, 12).map(y => {
+    const b = bM[y];
+    const bClass = b === undefined ? '' : b >= 0 ? 'td-positive' : 'td-negative';
+    const bTxt = b === undefined ? '—' : `${b >= 0 ? '+' : ''}${b?.toFixed(2)}%`;
+    const debtVal = dM[y];
+    const debtPct = debtVal ? Math.min(100, debtVal) : 0;
+    const gdpBn = gM[y] ? (gM[y]/1e9).toFixed(1) : '—';
+    return `<tr>
+      <td><strong>${y}</strong></td>
+      <td class="td-num td-positive">${rM[y] ? rM[y].toFixed(2)+'%' : '—'}</td>
+      <td class="td-num td-negative">${eM[y] ? eM[y].toFixed(2)+'%' : '—'}</td>
+      <td class="td-num ${bClass}">${bTxt}</td>
+      <td class="td-num">${tM[y] ? tM[y].toFixed(2)+'%' : '—'}</td>
+      <td>
+        <div class="td-bar-wrap">
+          <span class="td-num td-neutral">${debtVal ? debtVal.toFixed(1)+'%' : '—'}</span>
+          <div class="td-bar-bg"><div class="td-bar-fill" style="width:${debtPct}%;background:linear-gradient(90deg,#d4a017,#f0c040)"></div></div>
+        </div>
+      </td>
+      <td class="td-num">$${gdpBn}B</td>
+    </tr>`;
+  }).join('');
+}
+
+// ─── Revenue Tab Charts ───────────────────────
+function drawRevenueTab(revData, taxData) {
+  // Rev Components stacked
+  destroyChart('revComponents');
+  const years = revData.map(d => d.date);
+  const taxMap = Object.fromEntries(taxData.map(d => [d.date, d.value]));
+  const nonTax = revData.map(d => {
+    const t = taxMap[d.date] ?? 0;
+    return Math.max(0, d.value - t).toFixed(2);
+  });
+  const ctx1 = document.getElementById('chartRevComponents').getContext('2d');
+  charts.revComponents = new Chart(ctx1, {
+    type: 'bar',
+    data: {
+      labels: years,
+      datasets: [
+        { label: 'Tax Revenue', data: years.map(y => taxMap[y]?.toFixed(2) ?? 0), backgroundColor: C.green.solid, borderRadius: 4, stack: 'rev' },
+        { label: 'Non-Tax Revenue', data: nonTax, backgroundColor: C.blue.solid, borderRadius: 4, stack: 'rev' },
+      ]
+    },
+    options: barOpts({ scales: { x: { stacked: true, grid: { color: 'rgba(31,45,66,0.6)' } }, y: { stacked: true, grid: { color: 'rgba(31,45,66,0.6)' } } }, y: { ticks: { callback: v => `${v}%` } } }),
+  });
+
+  // Tax Efficiency
+  destroyChart('taxEff');
+  const ctx2 = document.getElementById('chartTaxEff').getContext('2d');
+  charts.taxEff = new Chart(ctx2, {
+    type: 'line',
+    data: {
+      labels: taxData.map(d => d.date),
+      datasets: [{ label: 'Tax / GDP', data: taxData.map(d => d.value?.toFixed(2)), borderColor: C.blue.solid, backgroundColor: C.blue.light, fill: true, borderWidth: 2.5 }]
+    },
+    options: lineOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `${v}%` } } }),
+  });
+
+  // Revenue Donut
+  destroyChart('revDonut');
+  const latest = revData[revData.length - 1];
+  const taxLatest = taxMap[latest?.date] ?? 0;
+  const nonTaxLatest = Math.max(0, (latest?.value ?? 0) - taxLatest);
+  const ctx3 = document.getElementById('chartRevDonut').getContext('2d');
+  charts.revDonut = new Chart(ctx3, {
+    type: 'doughnut',
+    data: {
+      labels: ['Tax Revenue', 'Non-Tax Revenue'],
+      datasets: [{ data: [taxLatest?.toFixed(2), nonTaxLatest?.toFixed(2)], backgroundColor: [C.green.solid, C.blue.solid], borderColor: ['#151d2e'], borderWidth: 3, hoverOffset: 8 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '65%',
+      plugins: { legend: { position: 'bottom' }, tooltip: { backgroundColor: '#1a2438', borderColor: '#253348', borderWidth: 1, titleColor: '#f0f4ff', bodyColor: '#8ba0bc', padding: 12, cornerRadius: 8 } }
+    },
+  });
+}
+
+// ─── Expenditure Tab ─────────────────────────
+function drawExpenditureTab(expData, eduData, healthData) {
+  destroyChart('expTrend');
+  const ctx1 = document.getElementById('chartExpTrend').getContext('2d');
+  const years = expData.map(d => d.date);
+  const eduMap = Object.fromEntries(eduData.map(d => [d.date, d.value]));
+  const healthMap = Object.fromEntries(healthData.map(d => [d.date, d.value]));
+  charts.expTrend = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: years,
+      datasets: [
+        { label: 'Total Expenditure', data: expData.map(d => d.value?.toFixed(2)), borderColor: C.red.solid, backgroundColor: C.red.light, fill: true, borderWidth: 2.5 },
+        { label: 'Education', data: years.map(y => eduMap[y]?.toFixed(2) ?? null), borderColor: C.blue.solid, borderWidth: 2, borderDash: [5,4] },
+        { label: 'Health', data: years.map(y => healthMap[y]?.toFixed(2) ?? null), borderColor: C.teal.solid, borderWidth: 2, borderDash: [5,4] },
+      ]
+    },
+    options: lineOpts({ y: { ticks: { callback: v => `${v}%` } } }),
+  });
+
+  destroyChart('education');
+  const ctx2 = document.getElementById('chartEducation').getContext('2d');
+  const filtEdu = eduData.filter(d => d.value !== null);
+  charts.education = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels: filtEdu.map(d => d.date),
+      datasets: [{ label: 'Education (% GDP)', data: filtEdu.map(d => d.value?.toFixed(2)), backgroundColor: C.blue.solid, borderRadius: 5 }]
+    },
+    options: barOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `${v}%` } }, scales: { x: { grid: { color: 'rgba(31,45,66,0.6)' } }, y: { grid: { color: 'rgba(31,45,66,0.6)' } } } }),
+  });
+
+  destroyChart('health');
+  const ctx3 = document.getElementById('chartHealth').getContext('2d');
+  const filtHealth = healthData.filter(d => d.value !== null);
+  charts.health = new Chart(ctx3, {
+    type: 'bar',
+    data: {
+      labels: filtHealth.map(d => d.date),
+      datasets: [{ label: 'Health (% GDP)', data: filtHealth.map(d => d.value?.toFixed(2)), backgroundColor: C.teal.solid, borderRadius: 5 }]
+    },
+    options: barOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `${v}%` } }, scales: { x: { grid: { color: 'rgba(31,45,66,0.6)' } }, y: { grid: { color: 'rgba(31,45,66,0.6)' } } } }),
+  });
+}
+
+// ─── Debt Tab ─────────────────────────────────
+function drawDebtTab(debtData, debtSvcData, odaData) {
+  drawDebt(debtData, 'chartDebtFull');
+
+  destroyChart('debtService');
+  const ctx2 = document.getElementById('chartDebtService').getContext('2d');
+  const fDs = debtSvcData.filter(d => d.value !== null);
+  charts.debtService = new Chart(ctx2, {
+    type: 'line',
+    data: {
+      labels: fDs.map(d => d.date),
+      datasets: [{ label: 'Debt Service % Exports', data: fDs.map(d => d.value?.toFixed(2)), borderColor: C.orange.solid, backgroundColor: C.orange.light, fill: true, borderWidth: 2.5 }]
+    },
+    options: lineOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `${v}%` } } }),
+  });
+
+  destroyChart('oda');
+  const ctx3 = document.getElementById('chartODA').getContext('2d');
+  const fOda = odaData.filter(d => d.value !== null);
+  charts.oda = new Chart(ctx3, {
+    type: 'bar',
+    data: {
+      labels: fOda.map(d => d.date),
+      datasets: [{ label: 'ODA (% GNI)', data: fOda.map(d => d.value?.toFixed(3)), backgroundColor: C.purple.solid, borderRadius: 5 }]
+    },
+    options: barOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `${v}%` } }, scales: { x: { grid: { color: 'rgba(31,45,66,0.6)' } }, y: { grid: { color: 'rgba(31,45,66,0.6)' } } } }),
+  });
+}
+
+// ─── Regional Tab ─────────────────────────────
+async function loadRegionalData() {
+  const countries = Object.keys(COUNTRIES);
+  // Use TAX revenue for regional comparison (works for all EA countries)
+  const [revResults, debtResults, gdpResults] = await Promise.all([
+    Promise.allSettled(countries.map(c => fetchWB(c, INDICATORS.tax, 8))),
+    Promise.allSettled(countries.map(c => fetchWB(c, INDICATORS.debt, 15))),
+    Promise.allSettled(countries.map(c => fetchWB(c, INDICATORS.gdp, 5))),
+  ]);
+
+  const getLatestVal = (result) => {
+    if (result.status !== 'fulfilled' || !result.value.length) return null;
+    return result.value[result.value.length - 1]?.value;
+  };
+  const getLatestYear = (result) => {
+    if (result.status !== 'fulfilled' || !result.value.length) return null;
+    return result.value[result.value.length - 1]?.date;
+  };
+
+  const labels = countries.map(c => COUNTRIES[c]);
+  const revVals = revResults.map(getLatestVal);
+  const debtVals = debtResults.map(getLatestVal);
+  const gdpVals = gdpResults.map(v => { const val = getLatestVal(v); return val ? (val/1e9).toFixed(1) : null; });
+
+  // Regional Rev trend (line chart per country over time)
+  const revSeriesData = revResults.map((r, i) => {
+    if (r.status !== 'fulfilled') return null;
+    return { country: COUNTRIES[countries[i]], data: r.value, color: REGION_COLORS[i] };
+  }).filter(Boolean);
+
+  const allYears = [...new Set(revSeriesData.flatMap(s => s.data.map(d => d.date)))].sort();
+  // Update chart title to reflect tax revenue
+  const regionRevTitle = document.querySelector('#chartRegionRev')?.closest('.chart-card')?.querySelector('.chart-title');
+  if (regionRevTitle) regionRevTitle.textContent = 'Tax Revenue (% GDP) — East Africa';
+
+  destroyChart('regionRev');
+  const ctx1 = document.getElementById('chartRegionRev').getContext('2d');
+  charts.regionRev = new Chart(ctx1, {
+    type: 'line',
+    data: {
+      labels: allYears,
+      datasets: revSeriesData.map(s => {
+        const map = Object.fromEntries(s.data.map(d => [d.date, d.value]));
+        return {
+          label: s.country,
+          data: allYears.map(y => map[y]?.toFixed(2) ?? null),
+          borderColor: s.color.solid, backgroundColor: s.color.light, fill: false, borderWidth: 2.5,
+        };
+      })
+    },
+    options: lineOpts({ y: { ticks: { callback: v => `${v}%` } } }),
+  });
+
+  destroyChart('regionDebt');
+  const ctx2 = document.getElementById('chartRegionDebt').getContext('2d');
+  charts.regionDebt = new Chart(ctx2, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Public Debt (% GDP)',
+        data: debtVals.map(v => v?.toFixed(1) ?? null),
+        backgroundColor: countries.map((_, i) => REGION_COLORS[i].solid),
+        borderRadius: 8,
+      }]
+    },
+    options: barOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `${v}%` } }, scales: { x: { grid: { color: 'rgba(31,45,66,0.6)' } }, y: { grid: { color: 'rgba(31,45,66,0.6)' } } } }),
+  });
+
+  destroyChart('regionGDP');
+  const ctx3 = document.getElementById('chartRegionGDP').getContext('2d');
+  charts.regionGDP = new Chart(ctx3, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'GDP (USD Billions)',
+        data: gdpVals,
+        backgroundColor: countries.map((_, i) => REGION_COLORS[i].solid),
+        borderRadius: 8,
+      }]
+    },
+    options: barOpts({ plugins: { legend: { display: false } }, y: { ticks: { callback: v => `$${v}B` } }, scales: { x: { grid: { color: 'rgba(31,45,66,0.6)' } }, y: { grid: { color: 'rgba(31,45,66,0.6)' } } } }),
+  });
+}
+
+// ─── Main Data Loader ─────────────────────────
+async function loadAllData() {
+  const refreshBtn = document.getElementById('btnRefresh');
+  refreshBtn.classList.add('loading');
+  document.getElementById('errorBanner').classList.remove('show');
+
+  try {
+    // Step 1: Fetch core reliable indicators in parallel
+    // debt needs 30yr history since recent years have no data for Kenya
+    const [expData, debtData, taxData, balData, gdpData] = await Promise.all([
+      fetchWBWithRetry('KE', INDICATORS.expense, 20).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.debt, 30).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.tax, 20).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.balance, 20).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.gdp, 20).catch(() => []),
+    ]);
+
+    // Step 2: Derive revenue = expenditure + fiscal balance
+    // GC.REV.TOTL.GD.ZS is not published for Kenya in WDI source 2
+    let revData = computeRevenue(expData, balData);
+    const revSourceNote = revData.length > 0 ? ' (computed)' : '';
+
+    // Step 3: Fetch secondary indicators (may be slower/missing)
+    const [eduData, healthData, debtSvcData, odaData, inflData] = await Promise.all([
+      fetchWBWithRetry('KE', INDICATORS.education, 20).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.health, 20).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.debtService, 20).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.oda, 20).catch(() => []),
+      fetchWBWithRetry('KE', INDICATORS.inflation, 20).catch(() => []),
+    ]);
+
+    dataCache = { revData, expData, debtData, taxData, balData, gdpData, eduData, healthData, debtSvcData, odaData };
+
+    // ── KPI Cards ──
+    if (revData.length) {
+      updateKPI('revenue', revData);
+      // Add note that it's computed
+      const yr = document.getElementById('kpi-revenue-year');
+      if (yr) yr.textContent = (yr.textContent || '') + revSourceNote;
+    } else {
+      const el = document.getElementById('kpi-revenue');
+      if (el) { el.textContent = 'N/A'; el.classList.remove('loading-text'); }
+    }
+    updateKPI('expense', expData);
+    updateKPI('debt', debtData);
+    updateKPI('tax', taxData);
+    updateKPI('balance', balData);
+    updateKPI('gdp', gdpData, v => `$${(v/1e9).toFixed(1)}B`, '');
+
+    // Set latest year from best available data
+    const latestYear = [expData, taxData, gdpData]
+      .map(d => getLatest(d).date).filter(Boolean).sort().pop();
+    if (latestYear) document.getElementById('latestYear').textContent = latestYear;
+
+    // ── Charts ──
+    const revOrExp = revData.length ? revData : [];
+    if (expData.length) drawRevExp(revOrExp, expData);
+    if (balData.length) drawBalance(balData);
+    if (debtData.length) drawDebt(debtData, 'chartDebt');
+    else {
+      // Show a message in debt chart if no data
+      const canvas = document.getElementById('chartDebt');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#4a6080';
+        ctx.font = '13px Inter';
+        ctx.textAlign = 'center';
+        ctx.fillText('Debt data unavailable for recent years', canvas.width/2, 120);
+      }
+    }
+    if (gdpData.length) drawGDP(gdpData);
+
+    // Table
+    drawTable({ revenue: revData, expense: expData, balance: balData, tax: taxData, debt: debtData, gdp: gdpData });
+
+    // Sub-tab data
+    drawRevenueTab(revOrExp, taxData);
+    if (expData.length) drawExpenditureTab(expData, eduData, healthData);
+    drawDebtTab(debtData, debtSvcData, odaData);
+    await loadRegionalData();
+
+    // Status update
+    const loaded = [expData, taxData, balData, gdpData, debtData].filter(d => d.length > 0).length;
+    document.getElementById('dataStatusText').textContent = `Live · ${loaded}/5 core indicators`;
+
+    // Show info if revenue was computed
+    if (revSourceNote) {
+      const eb = document.getElementById('errorBanner');
+      eb.style.background = 'rgba(212,160,23,0.08)';
+      eb.style.borderColor = 'rgba(212,160,23,0.3)';
+      eb.style.color = '#f0c040';
+      document.getElementById('errorMsg').textContent =
+        'ℹ️ Total Revenue (% GDP) is not published for Kenya in the World Bank WDI database. It has been computed as Expenditure + Fiscal Balance — an exact accounting identity.';
+      eb.classList.add('show');
+    }
+
+  } catch (e) {
+    console.error(e);
+    const eb = document.getElementById('errorBanner');
+    document.getElementById('errorMsg').textContent = `Data fetch error: ${e.message}. Some indicators may be unavailable.`;
+    eb.classList.add('show');
+  } finally {
+    refreshBtn.classList.remove('loading');
+    const overlay = document.getElementById('loadingOverlay');
+    overlay.classList.add('hidden');
+    setTimeout(() => overlay.style.display = 'none', 600);
+  }
+}
+
+// ─── Tab navigation ───────────────────────────
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
+    tab.classList.add('active');
+    const section = document.getElementById(`section-${tab.dataset.tab}`);
+    if (section) section.classList.add('active');
+  });
+});
+
+// ─── Boot ─────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  loadAllData();
+});
+</script>
+</body>
+</html>
